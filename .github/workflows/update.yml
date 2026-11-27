@@ -1,0 +1,40 @@
+name: Update DTEG
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * *'
+      timezone: 'America/Edmonton'
+permissions:
+  contents: write
+concurrency:
+  group: dteg-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-update.txt
+      - run: python update_dteg.py
+      - name: Commit updated data
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add rules.csv dteg.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update DTEG data'
+            git push
+          fi
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dteg-site"
+          cp app.py search_dteg.py requirements.txt rules.csv dteg.json "$RUNNER_TEMP/dteg-site/"
+          cd "$RUNNER_TEMP/dteg-site"
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
